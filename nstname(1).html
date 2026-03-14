@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Samurai Logic Pro</title>
+    <style>
+        body { margin: 0; background: #121212; color: white; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
+        .header { padding: 10px; text-align: center; background: #1e1e1e; width: 100%; border-bottom: 2px solid #ff4757; }
+        
+        /* Game Layout */
+        #game-container { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 400px; }
+        canvas { background: #2c3e50; border: 3px solid #34495e; border-radius: 8px; margin-top: 10px; width: 90vw; height: 90vw; max-width: 350px; max-height: 350px; }
+
+        /* Block Workspace */
+        #workspace { width: 90%; background: #222; border: 1px dashed #555; min-height: 60px; margin: 10px 0; padding: 10px; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; }
+        .block { background: #1e90ff; padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; border-left: 4px solid #0056b3; }
+
+        /* Controls */
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 90%; margin-bottom: 20px; }
+        button { padding: 15px; border: none; border-radius: 8px; font-weight: bold; color: white; cursor: pointer; }
+        .btn-add { background: #34495e; border-bottom: 3px solid #2c3e50; }
+        .btn-run { background: #27ae60; grid-column: span 2; font-size: 1.1rem; }
+        .btn-clear { background: #c0392b; grid-column: span 2; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2 id="level-title">Level 1: The Path</h2>
+</div>
+
+<div id="game-container">
+    <canvas id="samuraiCanvas" width="350" height="350"></canvas>
+    
+    <p style="margin: 5px; font-size: 0.8rem; color: #aaa;">Your Code:</p>
+    <div id="workspace"></div>
+
+    <div class="controls">
+        <button class="btn-add" onclick="addBlock('MOVE')">＋ MOVE</button>
+        <button class="btn-add" onclick="addBlock('TURN')">＋ TURN ⟳</button>
+        <button class="btn-run" onclick="runGame()">▶ EXECUTE CODE</button>
+        <button class="btn-clear" onclick="clearWorkspace()">CLEAR BLOCKS</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('samuraiCanvas');
+const ctx = canvas.getContext('2d');
+const workspace = document.getElementById('workspace');
+const levelTitle = document.getElementById('level-title');
+
+const TILE = 70;
+let currentLevel = 0;
+let samurai = { x: 0, y: 0, dir: 0 }; 
+let commandQueue = [];
+
+// 0: Path, 1: Wall, 2: Goal, 3: Lava (Death)
+const levels = [
+    {
+        name: "Level 1: The Basics",
+        grid: [
+            [0, 0, 0, 1, 1],
+            [1, 1, 0, 1, 1],
+            [1, 1, 0, 0, 0],
+            [1, 1, 1, 1, 0],
+            [1, 1, 1, 1, 2]
+        ],
+        start: {x: 0, y: 0}
+    },
+    {
+        name: "Level 2: The Lava Bridge",
+        grid: [
+            [0, 3, 1, 1, 1],
+            [0, 3, 0, 0, 0],
+            [0, 0, 0, 3, 0],
+            [1, 1, 1, 3, 0],
+            [1, 1, 1, 3, 2]
+        ],
+        start: {x: 0, y: 0}
+    }
+];
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const grid = levels[currentLevel].grid;
+    levelTitle.innerText = levels[currentLevel].name;
+
+    for(let y=0; y<5; y++) {
+        for(let x=0; x<5; x++) {
+            if(grid[y][x] === 1) ctx.fillStyle = '#1a1a1a'; // Wall
+            else if(grid[y][x] === 2) ctx.fillStyle = '#f1c40f'; // Goal
+            else if(grid[y][x] === 3) ctx.fillStyle = '#e74c3c'; // Lava
+            else ctx.fillStyle = '#34495e'; // Path
+            
+            ctx.fillRect(x*TILE, y*TILE, TILE, TILE);
+            ctx.strokeStyle = "#2c3e50";
+            ctx.strokeRect(x*TILE, y*TILE, TILE, TILE);
+        }
+    }
+
+    // Draw Samurai
+    ctx.save();
+    ctx.translate(samurai.x*TILE + TILE/2, samurai.y*TILE + TILE/2);
+    ctx.rotate(samurai.dir * 90 * Math.PI / 180);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.moveTo(15, 0); ctx.lineTo(-10, -10); ctx.lineTo(-10, 10);
+    ctx.fill();
+    ctx.restore();
+}
+
+function addBlock(type) {
+    commandQueue.push(type);
+    const b = document.createElement('div');
+    b.className = 'block';
+    b.innerText = type;
+    workspace.appendChild(b);
+}
+
+function clearWorkspace() {
+    commandQueue = [];
+    workspace.innerHTML = "";
+    resetPlayer();
+}
+
+function resetPlayer() {
+    samurai.x = levels[currentLevel].start.x;
+    samurai.y = levels[currentLevel].start.y;
+    samurai.dir = 0;
+    draw();
+}
+
+async function runGame() {
+    const actions = [...commandQueue];
+    resetPlayer();
+    
+    for(let action of actions) {
+        await new Promise(r => setTimeout(r, 400));
+        if(action === 'TURN') {
+            samurai.dir = (samurai.dir + 1) % 4;
+        } else {
+            if(samurai.dir === 0) samurai.x++;
+            else if(samurai.dir === 1) samurai.y++;
+            else if(samurai.dir === 2) samurai.x--;
+            else if(samurai.dir === 3) samurai.y--;
+        }
+
+        const grid = levels[currentLevel].grid;
+        // Check Bounds & Collision
+        if(samurai.x < 0 || samurai.x > 4 || samurai.y < 0 || samurai.y > 4 || grid[samurai.y][samurai.x] === 1) {
+            alert("CRASHED! 💥 Try again.");
+            resetPlayer();
+            return;
+        }
+        if(grid[samurai.y][samurai.x] === 3) {
+            alert("FELL IN LAVA! 🔥");
+            resetPlayer();
+            return;
+        }
+        if(grid[samurai.y][samurai.x] === 2) {
+            alert("LEVEL COMPLETE! 🏆");
+            currentLevel++;
+            if(currentLevel >= levels.length) currentLevel = 0;
+            clearWorkspace();
+            return;
+        }
+        draw();
+    }
+}
+
+resetPlayer();
+</script>
+</body>
+</html>
